@@ -19,9 +19,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.epn.expensetracker.alarm.ReminderPreferences
 import com.epn.expensetracker.alarm.ReminderScheduler
 import com.epn.expensetracker.data.local.AppDatabase
-import com.epn.expensetracker.data.repository.ExpenseRepository
+// CORRECCIÓN 1: Ruta correcta del repositorio
+import com.epn.expensetracker.data.local.repository.ExpenseRepository
 import com.epn.expensetracker.ui.theme.ExpenseScreen
-import com.epn.expensetracker.ui.theme.ExpenseTrackerTheme
+// CORRECCIÓN 2: Importar el tema con el nombre correcto (ExpensetrackerTheme)
+import com.epn.expensetracker.ui.theme.ExpensetrackerTheme
 import com.epn.expensetracker.ui.theme.ExpenseViewModel
 import com.epn.expensetracker.ui.theme.ExpenseViewModelFactory
 
@@ -63,7 +65,8 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            ExpenseTrackerTheme {
+            // CORRECCIÓN 3: Usar el nombre exacto definido en Theme.kt (t minúscula)
+            ExpensetrackerTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
