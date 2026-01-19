@@ -1,6 +1,9 @@
 package com.epn.expensetracker
 
 import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -17,10 +20,10 @@ import com.epn.expensetracker.alarm.ReminderPreferences
 import com.epn.expensetracker.alarm.ReminderScheduler
 import com.epn.expensetracker.data.local.AppDatabase
 import com.epn.expensetracker.data.repository.ExpenseRepository
-import com.epn.expensetracker.ui.ExpenseScreen
-import com.epn.expensetracker.ui.ExpenseViewModel
-import com.epn.expensetracker.ui.ExpenseViewModelFactory
+import com.epn.expensetracker.ui.theme.ExpenseScreen
 import com.epn.expensetracker.ui.theme.ExpenseTrackerTheme
+import com.epn.expensetracker.ui.theme.ExpenseViewModel
+import com.epn.expensetracker.ui.theme.ExpenseViewModelFactory
 
 class MainActivity : ComponentActivity() {
 
@@ -39,6 +42,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // 1. Crear el canal de notificaciones (Obligatorio para Android 8.0+)
+        crearCanalNotificaciones()
 
         // Crear dependencias
         val database = AppDatabase.getInstance(applicationContext)
@@ -72,6 +78,26 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * Crea el canal de notificación para Android O y superiores.
+     * Esto permite configurar sonido y vibración.
+     */
+    private fun crearCanalNotificaciones() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val name = "Recordatorio Diario"
+            val descriptionText = "Canal para recordatorios de registro de gastos"
+            val importance = NotificationManager.IMPORTANCE_HIGH // Alta importancia para que suene
+            val channel = NotificationChannel("diario_channel_id", name, importance).apply {
+                description = descriptionText
+                enableVibration(true)
+                enableLights(true)
+            }
+            // Registrar el canal en el sistema
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.createNotificationChannel(channel)
         }
     }
 

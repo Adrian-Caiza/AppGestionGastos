@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.epn.expensetracker.data.local.ExpenseEntity
-import com.epn.expensetracker.data.repository.ExpenseRepository
+import com.epn.expensetracker.data.local.repository.ExpenseRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,7 +12,6 @@ import kotlinx.coroutines.launch
 
 /**
  * ViewModel para la pantalla principal.
- *
  * Mantiene el estado de la UI y coordina las operaciones con el repositorio.
  */
 class ExpenseViewModel(
@@ -32,11 +31,22 @@ class ExpenseViewModel(
     private val _categoriaSeleccionada = MutableStateFlow("Comida")
     val categoriaSeleccionada: StateFlow<String> = _categoriaSeleccionada.asStateFlow()
 
-    // Estado del recordatorio (cargado desde preferencias)
+    // Variable para controlar si estamos editando (Update) o creando (Insert)
+    // Si es null, es un gasto nuevo. Si tiene valor, es el ID del gasto a editar.
+    private var gastoIdEnEdicion: Int? = null
+
+    // Guardamos la fecha original para no perderla al editar
+    private var fechaGastoEnEdicion: Long? = null
+
+    // Estado UI auxiliar para saber si estamos en modo edición (para cambiar texto de botones)
+    private val _modoEdicion = MutableStateFlow(false)
+    val modoEdicion: StateFlow<Boolean> = _modoEdicion.asStateFlow()
+
+    // Estado del recordatorio
     private val _recordatorioActivo = MutableStateFlow(recordatorioActivoInicial)
     val recordatorioActivo: StateFlow<Boolean> = _recordatorioActivo.asStateFlow()
 
-    // Hora del recordatorio (cargado desde preferencias)
+    // Hora del recordatorio
     private val _horaRecordatorio = MutableStateFlow(horaRecordatorioInicial)
     val horaRecordatorio: StateFlow<Int> = _horaRecordatorio.asStateFlow()
 
@@ -52,7 +62,7 @@ class ExpenseViewModel(
     // Categorías disponibles
     val categorias = listOf("Comida", "Transporte", "Entretenimiento", "Servicios", "Otros")
 
-    // Funciones para actualizar el formulario
+    // Funciones para actualizar el formulario UI
     fun actualizarMonto(valor: String) {
         // Solo permitimos números y un punto decimal
         if (valor.isEmpty() || valor.matches(Regex("^\\d*\\.?\\d*$"))) {
@@ -66,6 +76,34 @@ class ExpenseViewModel(
 
     fun seleccionarCategoria(categoria: String) {
         _categoriaSeleccionada.value = categoria
+    }
+
+    /**
+     * Carga los datos de un gasto existente en el formulario para editarlo.
+     */
+    fun cargarGastoParaEdicion(gasto: ExpenseEntity) {
+        gastoIdEnEdicion = gasto.id
+        fechaGastoEnEdicion = gasto.fecha
+        _monto.value = gasto.monto.toString()
+        _descripcion.value = gasto.descripcion
+        _categoriaSeleccionada.value = gasto.categoria
+        _modoEdicion.value = true
+    }
+
+    /**
+     * Cancela la edición y limpia el formulario.
+     */
+    fun cancelarEdicion() {
+        limpiarFormulario()
+    }
+
+    private fun limpiarFormulario() {
+        gastoIdEnEdicion = null
+        fechaGastoEnEdicion = null
+        _monto.value = ""
+        _descripcion.value = ""
+        _categoriaSeleccionada.value = "Comida"
+        _modoEdicion.value = false
     }
 
     /**
@@ -84,7 +122,7 @@ class ExpenseViewModel(
     }
 
     /**
-     * Guarda un nuevo gasto y limpia el formulario.
+     * Guarda un nuevo gasto o actualiza uno existente.
      */
     fun guardarGasto() {
         val montoDouble = _monto.value.toDoubleOrNull()
@@ -93,18 +131,30 @@ class ExpenseViewModel(
         if (montoDouble == null || montoDouble <= 0) return
         if (_descripcion.value.isBlank()) return
 
-        // viewModelScope cancela automáticamente si el ViewModel se destruye
         viewModelScope.launch {
-            val nuevoGasto = ExpenseEntity(
-                monto = montoDouble,
-                descripcion = _descripcion.value.trim(),
-                categoria = _categoriaSeleccionada.value
-            )
-            repository.agregar(nuevoGasto)
+            if (gastoIdEnEdicion != null) {
+                // ACTUALIZAR (UPDATE)
+                val gastoActualizado = ExpenseEntity(
+                    id = gastoIdEnEdicion!!,
+                    monto = montoDouble,
+                    descripcion = _descripcion.value.trim(),
+                    categoria = _categoriaSeleccionada.value,
+                    fecha = fechaGastoEnEdicion ?: System.currentTimeMillis()
+                )
+                repository.actualizar(gastoActualizado)
+            } else {
+                // CREAR (INSERT)
+                val nuevoGasto = ExpenseEntity(
+                    monto = montoDouble,
+                    descripcion = _descripcion.value.trim(),
+                    categoria = _categoriaSeleccionada.value,
+                    fecha = System.currentTimeMillis()
+                )
+                repository.agregar(nuevoGasto)
+            }
 
             // Limpiar formulario después de guardar
-            _monto.value = ""
-            _descripcion.value = ""
+            limpiarFormulario()
         }
     }
 
@@ -114,15 +164,16 @@ class ExpenseViewModel(
     fun eliminarGasto(gasto: ExpenseEntity) {
         viewModelScope.launch {
             repository.eliminar(gasto)
+            // Si estábamos editando justo el que se eliminó, limpiar
+            if (gastoIdEnEdicion == gasto.id) {
+                limpiarFormulario()
+            }
         }
     }
 }
 
 /**
  * Factory para crear el ViewModel con sus dependencias.
- *
- * Esto es necesario porque ViewModel no puede recibir parámetros
- * en su constructor directamente.
  */
 class ExpenseViewModelFactory(
     private val repository: ExpenseRepository,

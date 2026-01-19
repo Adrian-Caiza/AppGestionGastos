@@ -14,8 +14,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -25,6 +27,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -62,6 +65,8 @@ fun ExpenseScreen(
     val monto by viewModel.monto.collectAsState()
     val descripcion by viewModel.descripcion.collectAsState()
     val categoriaSeleccionada by viewModel.categoriaSeleccionada.collectAsState()
+    val modoEdicion by viewModel.modoEdicion.collectAsState()
+
     val gastos by viewModel.gastos.collectAsState(initial = emptyList())
     val total by viewModel.total.collectAsState(initial = 0.0)
 
@@ -88,16 +93,18 @@ fun ExpenseScreen(
                 .padding(16.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Formulario para agregar gasto
+            // Formulario para agregar/editar gasto
             FormularioGasto(
                 monto = monto,
                 descripcion = descripcion,
                 categoriaSeleccionada = categoriaSeleccionada,
                 categorias = viewModel.categorias,
+                esEdicion = modoEdicion,
                 onMontoChange = { viewModel.actualizarMonto(it) },
                 onDescripcionChange = { viewModel.actualizarDescripcion(it) },
                 onCategoriaChange = { viewModel.seleccionarCategoria(it) },
-                onGuardar = { viewModel.guardarGasto() }
+                onGuardar = { viewModel.guardarGasto() },
+                onCancelar = { viewModel.cancelarEdicion() }
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -155,7 +162,8 @@ fun ExpenseScreen(
                 gastos.forEach { gasto ->
                     GastoItem(
                         gasto = gasto,
-                        onEliminar = { viewModel.eliminarGasto(gasto) }
+                        onEliminar = { viewModel.eliminarGasto(gasto) },
+                        onEditar = { viewModel.cargarGastoParaEdicion(gasto) }
                     )
                 }
             }
@@ -286,7 +294,7 @@ fun TimePickerDialog(
 }
 
 /**
- * Formulario para ingresar un nuevo gasto.
+ * Formulario para ingresar o editar un gasto.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -295,10 +303,12 @@ fun FormularioGasto(
     descripcion: String,
     categoriaSeleccionada: String,
     categorias: List<String>,
+    esEdicion: Boolean,
     onMontoChange: (String) -> Unit,
     onDescripcionChange: (String) -> Unit,
     onCategoriaChange: (String) -> Unit,
-    onGuardar: () -> Unit
+    onGuardar: () -> Unit,
+    onCancelar: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -311,7 +321,7 @@ fun FormularioGasto(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Nuevo Gasto",
+                text = if (esEdicion) "Editar Gasto" else "Nuevo Gasto",
                 style = MaterialTheme.typography.titleMedium
             )
 
@@ -369,24 +379,39 @@ fun FormularioGasto(
                 }
             }
 
-            // Botón guardar
-            Button(
-                onClick = onGuardar,
-                modifier = Modifier.fillMaxWidth()
+            // Botones de acción
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Guardar")
+                if (esEdicion) {
+                    OutlinedButton(
+                        onClick = onCancelar,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Cancelar")
+                    }
+                }
+
+                Button(
+                    onClick = onGuardar,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (esEdicion) "Actualizar" else "Guardar")
+                }
             }
         }
     }
 }
 
 /**
- * Muestra un gasto individual en la lista.
+ * Muestra un gasto individual en la lista con opciones de editar y eliminar.
  */
 @Composable
 fun GastoItem(
     gasto: ExpenseEntity,
-    onEliminar: () -> Unit
+    onEliminar: () -> Unit,
+    onEditar: () -> Unit
 ) {
     val fechaFormateada = remember(gasto.fecha) {
         val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
@@ -405,6 +430,7 @@ fun GastoItem(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Información del gasto
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = gasto.descripcion,
@@ -417,18 +443,31 @@ fun GastoItem(
                 )
             }
 
+            // Precio
             Text(
                 text = "$${String.format("%.2f", gasto.monto)}",
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(end = 8.dp)
             )
 
-            IconButton(onClick = onEliminar) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Eliminar",
-                    tint = MaterialTheme.colorScheme.error
-                )
+            // Botones de acción (Editar y Eliminar)
+            Row {
+                IconButton(onClick = onEditar) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Editar",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                IconButton(onClick = onEliminar) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Eliminar",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
